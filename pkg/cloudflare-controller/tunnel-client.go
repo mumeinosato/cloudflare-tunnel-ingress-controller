@@ -12,7 +12,7 @@ import (
 )
 
 type TunnelClientInterface interface {
-	PutExposures(ctx context.Context, exposures []exposure.Exposure) error
+	PutExposures(ctx context.Context, exposures []exposure.Exposure, accessRequirements []exposure.AccessRequirement) error
 	TunnelDomain() string
 	FetchTunnelToken(ctx context.Context) (string, error)
 }
@@ -31,15 +31,41 @@ func NewTunnelClient(logger logr.Logger, cfClient *cloudflare.API, accountId str
 	return &TunnelClient{logger: logger, cfClient: cfClient, accountId: accountId, tunnelId: tunnelId, tunnelName: tunnelName}
 }
 
-func (t *TunnelClient) PutExposures(ctx context.Context, exposures []exposure.Exposure) error {
-	err := t.updateTunnelIngressRules(ctx, exposures)
+// PutExposures makes the tunnel, the DNS records and the Access applications match the given exposures.
+// It returns an *AccessError when only some hostnames could not be protected as required.
+func (t *TunnelClient) PutExposures(ctx context.Context, exposures []exposure.Exposure, accessRequirements []exposure.AccessRequirement) error {
+	// protect the hostnames before exposing them
+	plan, err := t.ensureAccessApplications(ctx, accessRequirements)
+	if err != nil {
+		return errors.Wrap(err, "ensure access applications")
+	}
+
+	var allowedExposures []exposure.Exposure
+	for _, item := range exposures {
+		if _, withheld := plan.withheld[strings.ToLower(item.Hostname)]; withheld {
+			t.logger.Info("WARNING, hostname is not exposed since cloudflare access could not be configured", "hostname", item.Hostname)
+			continue
+		}
+		allowedExposures = append(allowedExposures, item)
+	}
+
+	err = t.updateTunnelIngressRules(ctx, allowedExposures)
 	if err != nil {
 		return errors.Wrap(err, "update tunnel ingress rules")
 	}
 
-	err = t.updateDNSCNAMERecord(ctx, exposures)
+	err = t.updateDNSCNAMERecord(ctx, allowedExposures)
 	if err != nil {
 		return errors.Wrap(err, "update DNS CNAME record")
+	}
+
+	err = t.deleteAccessApplications(ctx, plan.toDelete)
+	if err != nil {
+		return errors.Wrap(err, "delete access applications")
+	}
+
+	if len(plan.failures) > 0 {
+		return &AccessError{Failures: plan.failures}
 	}
 	return nil
 }

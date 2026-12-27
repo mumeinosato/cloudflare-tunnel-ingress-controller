@@ -65,7 +65,7 @@ skaffold dev --namespace cloudflare-tunnel-ingress-controller-dev
 ## Configuration
 
 ### Required Environment Variables/Flags
-- `--cloudflare-api-token`: Cloudflare API token with Zone:Zone:Read, Zone:DNS:Edit and Account:Cloudflare Tunnel:Edit permissions
+- `--cloudflare-api-token`: Cloudflare API token with Zone:Zone:Read, Zone:DNS:Edit and Account:Cloudflare Tunnel:Edit permissions, plus Account:Access: Apps and Policies:Edit if the access policy annotation is used
 - `--cloudflare-account-id`: Cloudflare account ID
 - `--cloudflare-tunnel-name`: Name of the Cloudflare tunnel to manage
 - `--ingress-class`: Ingress class name (default: "cloudflare-tunnel")
@@ -86,6 +86,7 @@ The controller recognizes standard Kubernetes ingress annotations and the follow
 - `cloudflare-tunnel-ingress-controller.strrl.dev/backend-protocol`: Backend protocol (default: "http")
 - `cloudflare-tunnel-ingress-controller.strrl.dev/http-host-header`: Set HTTP Host header for the local webserver
 - `cloudflare-tunnel-ingress-controller.strrl.dev/origin-server-name`: Hostname on the origin server certificate
+- `cloudflared-ingress.mumeinosato.github.io/access-policy`: Names of the reusable Cloudflare Access policies protecting the hostnames, comma separated (default: Access is not used)
 
 ## Testing Strategy
 
