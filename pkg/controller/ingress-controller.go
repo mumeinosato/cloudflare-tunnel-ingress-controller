@@ -79,7 +79,9 @@ func (i *IngressController) Reconcile(ctx context.Context, request reconcile.Req
 	}
 
 	var allExposures []exposure.Exposure
+	var accessRequirements []exposure.AccessRequirement
 	for _, ingress := range ingresses {
+		accessRequirements = append(accessRequirements, AccessRequirementsFromIngress(ingress)...)
 		// best effort to extract exposures from all ingresses
 		exposures, err := FromIngressToExposure(ctx, i.logger, i.kubeClient, ingress)
 		if err != nil {
@@ -89,8 +91,10 @@ func (i *IngressController) Reconcile(ctx context.Context, request reconcile.Req
 	}
 	i.logger.V(3).Info("all exposures", "exposures", allExposures)
 
-	err = i.tunnelClient.PutExposures(ctx, allExposures)
-	if err != nil {
+	err = i.tunnelClient.PutExposures(ctx, allExposures, accessRequirements)
+	// hostnames which could not be protected must not block the other ingresses, they are reported at last
+	var accessErr *cloudflarecontroller.AccessError
+	if err != nil && !errors.As(err, &accessErr) {
 		return reconcile.Result{}, errors.Wrap(err, "put exposures")
 	}
 
@@ -117,6 +121,14 @@ func (i *IngressController) Reconcile(ctx context.Context, request reconcile.Req
 	}
 	if err = i.kubeClient.Status().Update(ctx, newOrigin); err != nil {
 		return reconcile.Result{}, errors.Wrapf(err, "failed to update ingress status")
+	}
+
+	if accessErr != nil {
+		for _, requirement := range AccessRequirementsFromIngress(origin) {
+			if failure, ok := accessErr.Failures[requirement.Hostname]; ok {
+				return reconcile.Result{}, errors.Wrapf(failure, "configure cloudflare access for ingress %s, hostname %s", request.NamespacedName, requirement.Hostname)
+			}
+		}
 	}
 
 	i.logger.V(3).Info("reconcile completed", "triggered-by", request.NamespacedName)

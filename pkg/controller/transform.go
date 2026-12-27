@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -137,6 +138,34 @@ func FromIngressToExposure(ctx context.Context, logger logr.Logger, kubeClient c
 	}
 
 	return result, nil
+}
+
+// AccessRequirementsFromIngress returns the hostnames of the ingress to protect with Cloudflare Access.
+// It returns nothing if the ingress does not have the access policy annotation.
+func AccessRequirementsFromIngress(ingress networkingv1.Ingress) []exposure.AccessRequirement {
+	value, ok := getAnnotation(ingress.Annotations, AnnotationAccessPolicy)
+	if !ok || ingress.DeletionTimestamp != nil {
+		return nil
+	}
+
+	var policyNames []string
+	for _, name := range strings.Split(value, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			policyNames = append(policyNames, name)
+		}
+	}
+
+	var result []exposure.AccessRequirement
+	for _, rule := range ingress.Spec.Rules {
+		if rule.Host == "" {
+			continue
+		}
+		result = append(result, exposure.AccessRequirement{
+			Hostname:    strings.ToLower(rule.Host),
+			PolicyNames: policyNames,
+		})
+	}
+	return result
 }
 
 func getHostFromService(service *v1.Service) (string, error) {

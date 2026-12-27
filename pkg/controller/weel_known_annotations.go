@@ -16,3 +16,7 @@ const AnnotationOriginServerName = "cloudflared-ingress.mumeinosato.github.io/or
 
 // CustomAnnotations
 const AnnotationDisableChunkedEncoding = "cloudflared-ingress.mumeinosato.github.io/disable-chunked-encoding"
+
+// AnnotationAccessPolicy is the names of the reusable Cloudflare Access policies which protect the hostnames
+// of the ingress, separated by comma in order of precedence. Without it, Cloudflare Access is not used.
+const AnnotationAccessPolicy = "cloudflared-ingress.mumeinosato.github.io/access-policy"
